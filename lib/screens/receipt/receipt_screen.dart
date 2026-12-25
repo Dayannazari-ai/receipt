@@ -1171,7 +1171,7 @@ class _ServicePickerSheetState extends State<_ServicePickerSheet> {
   String? get _typePrefix {
     switch (widget.invoiceType) {
       case InvoiceType.electrical:
-        return 'B';
+        return 'BR';
       case InvoiceType.mechanic:
         return 'M';
       case InvoiceType.suspension:
