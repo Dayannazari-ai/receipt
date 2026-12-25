@@ -166,7 +166,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
   void _showMsg(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
-    void _clearVehicle() {
+  void _clearVehicle() {
     _selectedVehicle = null;
     _selectedVehicleLabel = '';
     // کیلومترِ خودکارِ خودروی قبلی نباید بماند؛ عددِ دستیِ کاربر دست‌نخورده می‌ماند.
@@ -304,7 +304,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       modelName,
     ].where((p) => p.isNotEmpty).toList();
     if (!mounted) return;
-        setState(() {
+    setState(() {
       _selectedVehicle = v;
       _selectedVehicleLabel = parts.isEmpty ? 'خودروی بدون مشخصات' : parts.join(' - ');
     });
@@ -348,7 +348,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       final result = await showModalBottomSheet<List<InvoiceCartLine>>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => _ServicePickerSheet(invoiceType: _type),
+        builder: (_) => _ServicePickerSheet(invoiceType: _type, vehicle: _selectedVehicle),
       );
       if (result != null && result.isNotEmpty) setState(() => _lines.addAll(result));
     } else {
@@ -529,7 +529,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         _showMsg(err);
         return false;
       }
-        }
+    }
     if (_paymentType == PaymentType.nonCash && _checkDueDate == null) {
       _showMsg('لطفاً تاریخ سررسید چک را مشخص کنید');
       return false;
@@ -599,7 +599,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           _selectedAccount != null ? '${_selectedAccount!.title}: ${_selectedAccount!.number}' : null,
       checkDueDate: _checkDueDate?.toIso8601String(),
       notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-            isDraft: 0,
+      isDraft: 0,
       vehicleId: (_selectedVehicle != null &&
               _selectedCustomerId != null &&
               _selectedVehicle!.customerId == _selectedCustomerId)
@@ -656,7 +656,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     return customerId;
   }
 
-    void _resetFormAfterSave() {
+  void _resetFormAfterSave() {
     _payLines = [];
     _kmCtrl.clear();
     _lines.clear();
@@ -726,7 +726,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           ? _selectedVehicle!.id
           : null;
 
-            await _invoiceService.saveDraftInvoice(
+      await _invoiceService.saveDraftInvoice(
         paymentLines: _paymentType == PaymentType.combined ? _payLines : const [],
         mileageKm: _parseKm(),
         financePay: _type.isProductPurchase && _hasFinanceAccount && _financePay,
@@ -760,7 +760,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     return int.tryParse(t);
   }
 
-    void _clearDraft() {
+  void _clearDraft() {
     _payLines = [];
     _kmCtrl.clear();
     setState(() {
@@ -799,7 +799,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           ),
         ],
       ),
-            body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: const EdgeInsets.all(16), children: [
         const ChequeRemindersCard(),
         Container(
           padding: const EdgeInsets.all(16),
@@ -997,7 +997,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             items: _accounts.map((a) => DropdownMenuItem(value: a, child: Text('${a.title} - ${a.number}'))).toList(),
             onChanged: (a) => setState(() => _selectedAccount = a),
           ),
-         if (_paymentType == PaymentType.combined)
+        if (_paymentType == PaymentType.combined)
           PaymentLinesEditor(
             lines: _payLines,
             total: _finalAmount,
@@ -1121,9 +1121,13 @@ class _InvoiceNumberPickerSheet extends StatelessWidget {
 // دکمه‌ی پایین «تأیید و افزودن به فاکتور» همه‌ی موارد تیک‌خورده را با
 // quantity=1 و قیمت پیش‌فرض برمی‌گرداند. خروجی Sheet همیشه یک
 // List<InvoiceCartLine> است (در حالت تکی، یک لیست تک‌عضوی).
+//
+// فیلترهای اولیه از وضعیت فعلی رسید تنظیم می‌شوند (نوع فاکتور ← دسته‌بندی،
+// خودرو ← برند و مدل) و کاربر می‌تواند آن‌ها را دستی عوض کند.
 class _ServicePickerSheet extends StatefulWidget {
   final InvoiceType invoiceType;
-  const _ServicePickerSheet({required this.invoiceType});
+  final Vehicle? vehicle;
+  const _ServicePickerSheet({required this.invoiceType, this.vehicle});
   @override
   State<_ServicePickerSheet> createState() => _ServicePickerSheetState();
 }
@@ -1163,28 +1167,59 @@ class _ServicePickerSheetState extends State<_ServicePickerSheet> {
     _search('');
   }
 
+  /// پیشوند کد دسته‌ی متناظر با نوع فاکتور.
+  String? get _typePrefix {
+    switch (widget.invoiceType) {
+      case InvoiceType.electrical:
+        return 'B';
+      case InvoiceType.mechanic:
+        return 'M';
+      case InvoiceType.suspension:
+        return 'J';
+      default:
+        return null;
+    }
+  }
+
   Future<void> _loadCategories() async {
     final cats = await _categoryRepo.getAll();
-    if (mounted) setState(() => _categories = cats);
+    if (!mounted) return;
+    setState(() => _categories = cats);
+    if (_filterCategoryId != null) return;
+    for (final c in cats) {
+      if (c.codePrefix?.toUpperCase() == _typePrefix) {
+        await _onCategoryFilterChanged(c.id);
+        break;
+      }
+    }
   }
 
   Future<void> _loadBrands() async {
     final brands = await _vehicleRepo.getAllBrands();
     final Map<int, String> brandNames = {for (final b in brands) b.id!: b.name};
     final Map<int, String> modelNames = {};
+    final Map<int, List<VehicleModel>> modelsByBrand = {};
     for (final b in brands) {
       final ms = await _vehicleRepo.getModelsByBrand(b.id!);
+      modelsByBrand[b.id!] = ms;
       for (final m in ms) {
         modelNames[m.id!] = m.name;
       }
     }
-    if (mounted) {
-      setState(() {
-        _brands = brands;
-        _brandNames = brandNames;
-        _modelNames = modelNames;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _brands = brands;
+      _brandNames = brandNames;
+      _modelNames = modelNames;
+      // برند/مدل خودروی رسید؛ اگر حذف شده باشد، فیلتر روی «همه» می‌ماند.
+      final v = widget.vehicle;
+      if (v != null && _filterBrandId == null && brands.any((b) => b.id == v.brandId)) {
+        _filterBrandId = v.brandId;
+        _models = modelsByBrand[v.brandId] ?? [];
+        _filterModelId = _models.any((m) => m.id == v.modelId) ? v.modelId : null;
+      }
+    });
+    _applyFilter();
   }
 
   Future<void> _onCategoryFilterChanged(int? categoryId) async {
@@ -1314,6 +1349,7 @@ class _ServicePickerSheetState extends State<_ServicePickerSheet> {
                 Row(children: [
                   Expanded(
                     child: DropdownButtonFormField<int?>(
+                      key: ValueKey('pc-$_filterCategoryId-${_categories.length}'),
                       value: _categories.any((c) => c.id == _filterCategoryId) ? _filterCategoryId : null,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'دسته‌بندی', isDense: true),
@@ -1349,7 +1385,9 @@ class _ServicePickerSheetState extends State<_ServicePickerSheet> {
                 Row(children: [
                   Expanded(
                     child: DropdownButtonFormField<int?>(
+                      key: ValueKey('pb-$_filterBrandId-${_brands.length}'),
                       value: _filterBrandId,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'برند', isDense: true),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('همه برندها')),
@@ -1361,7 +1399,9 @@ class _ServicePickerSheetState extends State<_ServicePickerSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: DropdownButtonFormField<int?>(
-                      value: _filterModelId,
+                      key: ValueKey('pm-$_filterBrandId-$_filterModelId-${_models.length}'),
+                      value: _models.any((m) => m.id == _filterModelId) ? _filterModelId : null,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'مدل', isDense: true),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('همه مدل‌ها')),
@@ -1638,4 +1678,3 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
     );
   }
 }
-
