@@ -1396,7 +1396,13 @@ class BackupService {
               }
             }
             await _restoreSettingsPart(txn, data, report, overwriteValues: true, replaceAccounts: true);
-            break;
+            break;        }
+
+        // پرداخت‌ها و چک‌های فاکتور (فقط در Backup فاکتورها و کامل)
+        await replaceInvoicePayments(txn, envelope.backupType, data, report);
+        // هزینه‌های خدماتی (فقط در Backup کامل)
+        if (envelope.backupType == BackupType.full) {
+          await replaceServiceExpenses(txn, data, report);
         }
       });
     } on DatabaseException catch (e) {
