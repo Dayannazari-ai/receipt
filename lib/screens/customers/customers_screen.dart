@@ -3,6 +3,7 @@ import '../../models/customer.dart';
 import '../../models/vehicle_reference.dart';
 import '../../repositories/customer_repository.dart';
 import '../../repositories/vehicle_reference_repository.dart';
+import '../../utils/honorific.dart';
 import '../../utils/persian_date.dart';
 import 'customer_history_screen.dart';
 
@@ -92,6 +93,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Future<void> _addOrEdit({Customer? customer}) async {
     final nameCtrl = TextEditingController(text: customer?.name ?? '');
     final mobileCtrl = TextEditingController(text: customer?.mobile ?? '');
+    var honorific = defaultHonorific; // فقط برای مشتری جدید
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -102,7 +104,20 @@ class _CustomersScreenState extends State<CustomersScreen> {
           Text(customer == null ? 'مشتری جدید' : 'ویرایش مشتری',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
-          TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام مشتری')),
+          Row(children: [
+            if (customer == null) ...[
+              StatefulBuilder(
+                builder: (_, setPicker) => HonorificPicker(
+                  value: honorific,
+                  onChanged: (v) => setPicker(() => honorific = v),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام مشتری')),
+            ),
+          ]),
           const SizedBox(height: 12),
           TextField(
               controller: mobileCtrl,
@@ -113,7 +128,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
             onPressed: () async {
               if (nameCtrl.text.trim().isEmpty) return;
               if (customer == null) {
-                await _repo.insert(Customer(name: nameCtrl.text.trim(), mobile: mobileCtrl.text.trim()));
+                await _repo.insert(Customer(
+                    name: withHonorific(honorific, nameCtrl.text), mobile: mobileCtrl.text.trim()));
               } else {
                 await _repo.update(Customer(
                     id: customer.id,
