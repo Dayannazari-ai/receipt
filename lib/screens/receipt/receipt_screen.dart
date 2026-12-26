@@ -23,6 +23,7 @@ import '../../repositories/invoice_payment_repository.dart';
 import 'payment_lines_editor.dart';
 import '../../services/invoice_service.dart';
 import '../../utils/currency_formatter.dart';
+import '../../utils/honorific.dart';
 import '../../utils/persian_date.dart';
 import '../../utils/thousands_input_formatter.dart';
 import '../invoices/invoice_detail_screen.dart';
@@ -55,6 +56,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   final _visitRepo = InvoiceVisitRepository();
   List<PaymentLine> _payLines = [];
   String? _autoKm; // آخرین کیلومتری که خودکار پر شده
+  String _honorific = defaultHonorific; // پیشوند مشتری جدید
 
   /// true یعنی عددِ داخل کادر را خود کاربر نوشته (نه پیش‌فرض خودکار).
   bool get _kmUserEdited {
@@ -224,6 +226,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       context,
       initialName: _nameCtrl.text.trim(),
       initialMobile: _mobileCtrl.text.trim(),
+      initialHonorific: _honorific,
     );
     if (result == null || !mounted) return;
     _selectCustomer(result.customer);
@@ -577,7 +580,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   /// پیش‌نمایش فاکتور قبل از صدور نهایی. هیچ چیزی در دیتابیس ثبت نمی‌شود؛
   /// آبجکت‌های موقت ساخته و فقط PDF نمایش داده می‌شود. true = تأیید نهایی.
   Future<bool> _showPreview() async {
-    final customerName = _nameCtrl.text.trim();
+    final typedName = _nameCtrl.text.trim();
+    final customerName = _selectedCustomerId == null ? withHonorific(_honorific, typedName) : typedName;
     final customer =
         customerName.isEmpty ? null : Customer(name: customerName, mobile: _mobileCtrl.text.trim());
     // مثل صدور واقعی: خودرو فقط وقتی نمایش داده می‌شود که متعلق به مشتریِ انتخاب‌شده باشد.
@@ -650,8 +654,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           customerId = match.first.id;
         }
       }
-      customerId ??= await _customerRepo.insert(
-          Customer(name: _nameCtrl.text.trim(), mobile: _mobileCtrl.text.trim()));
+      customerId ??= await _customerRepo.insert(Customer(
+          name: withHonorific(_honorific, _nameCtrl.text), mobile: _mobileCtrl.text.trim()));
     }
     return customerId;
   }
@@ -664,6 +668,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     _nameCtrl.clear();
     _mobileCtrl.clear();
     _notesCtrl.clear();
+    _honorific = defaultHonorific;
     _selectedCustomerId = null;
     _clearVehicle();
     _issueDateTime = DateTime.now();
@@ -769,6 +774,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       _nameCtrl.clear();
       _mobileCtrl.clear();
       _notesCtrl.clear();
+      _honorific = defaultHonorific;
       _selectedAccount = null;
       _selectedCustomerId = null;
       _clearVehicle();
@@ -851,28 +857,41 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         Container(
           decoration: BoxDecoration(color: const Color(0xFFEFEFF1), borderRadius: BorderRadius.circular(16)),
           child: Column(children: [
-            TextField(
-              controller: _nameCtrl,
-              decoration: InputDecoration(
-                labelText: 'نام مشتری',
-                border: InputBorder.none,
-                filled: false,
-                suffixIcon: IconButton(
-                  tooltip: 'فهرست مشتریان',
-                  icon: Icon(_customerListOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
-                  onPressed: _toggleCustomerList,
+            Row(children: [
+              // فقط برای مشتری جدید (انتخاب‌نشده از فهرست) نشان داده می‌شود.
+              if (_selectedCustomerId == null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  child: HonorificPicker(
+                    value: _honorific,
+                    onChanged: (v) => setState(() => _honorific = v),
+                  ),
+                ),
+              Expanded(
+                child: TextField(
+                  controller: _nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'نام مشتری',
+                    border: InputBorder.none,
+                    filled: false,
+                    suffixIcon: IconButton(
+                      tooltip: 'فهرست مشتریان',
+                      icon: Icon(_customerListOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
+                      onPressed: _toggleCustomerList,
+                    ),
+                  ),
+                  onTap: _openCustomerList,
+                  onChanged: (v) {
+                    setState(() {
+                      _selectedCustomerId = null;
+                      _clearVehicle();
+                      _customerListOpen = true;
+                    });
+                    _searchCustomers(v);
+                  },
                 ),
               ),
-              onTap: _openCustomerList,
-              onChanged: (v) {
-                setState(() {
-                  _selectedCustomerId = null;
-                  _clearVehicle();
-                  _customerListOpen = true;
-                });
-                _searchCustomers(v);
-              },
-            ),
+            ]),
             if (_customerListOpen) ...[
               const Divider(height: 1),
               _customerResultsPanel(),
