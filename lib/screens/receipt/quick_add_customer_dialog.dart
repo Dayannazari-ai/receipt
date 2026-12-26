@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/customer.dart';
 import '../../repositories/customer_repository.dart';
+import '../../utils/honorific.dart';
 
 /// نتیجه‌ی دیالوگ افزودن سریع مشتری.
 /// [alreadyExisted] یعنی مشتری با همین شماره از قبل در دیتابیس بود و
@@ -19,17 +20,21 @@ Future<QuickAddCustomerResult?> showQuickAddCustomerDialog(
   BuildContext context, {
   String initialName = '',
   String initialMobile = '',
+  String initialHonorific = defaultHonorific,
 }) {
   return showDialog<QuickAddCustomerResult>(
     context: context,
-    builder: (_) => _QuickAddCustomerDialog(initialName: initialName, initialMobile: initialMobile),
+    builder: (_) => _QuickAddCustomerDialog(
+        initialName: initialName, initialMobile: initialMobile, initialHonorific: initialHonorific),
   );
 }
 
 class _QuickAddCustomerDialog extends StatefulWidget {
   final String initialName;
   final String initialMobile;
-  const _QuickAddCustomerDialog({required this.initialName, required this.initialMobile});
+  final String initialHonorific;
+  const _QuickAddCustomerDialog(
+      {required this.initialName, required this.initialMobile, required this.initialHonorific});
 
   @override
   State<_QuickAddCustomerDialog> createState() => _QuickAddCustomerDialogState();
@@ -39,6 +44,7 @@ class _QuickAddCustomerDialogState extends State<_QuickAddCustomerDialog> {
   final _repo = CustomerRepository();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _mobileCtrl;
+  late String _honorific;
   bool _saving = false;
   String? _error;
 
@@ -47,6 +53,7 @@ class _QuickAddCustomerDialogState extends State<_QuickAddCustomerDialog> {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.initialName);
     _mobileCtrl = TextEditingController(text: widget.initialMobile);
+    _honorific = widget.initialHonorific;
   }
 
   @override
@@ -57,7 +64,7 @@ class _QuickAddCustomerDialogState extends State<_QuickAddCustomerDialog> {
   }
 
   Future<void> _save() async {
-    final name = _nameCtrl.text.trim();
+    final name = withHonorific(_honorific, _nameCtrl.text);
     final mobile = _mobileCtrl.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'نام مشتری را وارد کنید');
@@ -94,11 +101,17 @@ class _QuickAddCustomerDialogState extends State<_QuickAddCustomerDialog> {
     return AlertDialog(
       title: const Text('افزودن مشتری جدید'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(
-          controller: _nameCtrl,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'نام مشتری'),
-        ),
+        Row(children: [
+          HonorificPicker(value: _honorific, onChanged: (v) => setState(() => _honorific = v)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'نام مشتری'),
+            ),
+          ),
+        ]),
         const SizedBox(height: 12),
         TextField(
           controller: _mobileCtrl,
