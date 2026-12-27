@@ -4,6 +4,7 @@ import '../database/database_helper.dart';
 import '../models/invoice.dart';
 import 'finance_invoice_posting.dart';
 import 'invoice_payment_repository.dart';
+import 'invoice_received.dart';
 import 'settings_repository.dart';
 
 class InvoiceRepository {
