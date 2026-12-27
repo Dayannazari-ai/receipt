@@ -570,8 +570,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       ),
     );
     if (choice == 'final') {
-      final confirmed = await _showPreview();
-      if (confirmed) await _issueAsFinal();
+     final result = await _showPreview();
+      if (result != null) await _issueAsFinal(result.received);
     } else if (choice == 'draft') {
       await _issueAsDraft();
     }
@@ -579,7 +579,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
   /// پیش‌نمایش فاکتور قبل از صدور نهایی. هیچ چیزی در دیتابیس ثبت نمی‌شود؛
   /// آبجکت‌های موقت ساخته و فقط PDF نمایش داده می‌شود. true = تأیید نهایی.
-  Future<bool> _showPreview() async {
+    Future<InvoicePreviewResult?> _showPreview() async {
     final typedName = _nameCtrl.text.trim();
     final customerName = _selectedCustomerId == null ? withHonorific(_honorific, typedName) : typedName;
     final customer =
@@ -627,7 +627,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     final sideCosts =
         _sideCosts.map((c) => SideCost(invoiceId: 0, title: c.title, amount: c.amount)).toList();
 
-    final ok = await Navigator.of(context).push<bool>(
+        return Navigator.of(context).push<InvoicePreviewResult>(
       MaterialPageRoute(
         builder: (_) => InvoicePreviewScreen(
           invoice: invoice,
@@ -636,10 +636,10 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           customer: customer,
           settings: _settings,
           vehicleLabel: vehicleLabel,
+          paymentLines: _payLines,
         ),
       ),
     );
-    return ok == true;
   }
 
   /// پیدا کردن یا ساختن مشتری واقعی. اگر مشتری با شناسه انتخاب نشده ولی نام
@@ -678,7 +678,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   }
 
   /// صدور فاکتور اصلی. منطق دقیقاً مثل قبل است؛ فقط vehicleId هم منتقل می‌شود.
-  Future<void> _issueAsFinal() async {
+    Future<void> _issueAsFinal(double? received) async {
     setState(() => _issuing = true);
     try {
       final customerId = await _resolveCustomerId();
@@ -705,6 +705,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         issueDateTime: _issueDateTime,
         checkDueDate: _checkDueDate?.toIso8601String(),
         manualInvoiceNumber: _manualNumber,
+        receivedAmount: received,
       );
 
       if (mounted) {
