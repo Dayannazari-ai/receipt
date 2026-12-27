@@ -12,6 +12,7 @@ import '../utils/currency_formatter.dart';
 import '../utils/persian_date.dart';
 import 'invoice_layout_storage.dart';
 import 'visit_comparison.dart';
+import '../repositories/invoice_received.dart';
 
 /// رنگ‌های PDF که از [InvoiceLayoutSettings] ساخته می‌شوند.
 class _Palette {
@@ -150,6 +151,7 @@ class PdfService {
     required AppSettings settings,
     InvoiceLayoutSettings? layout,
     String vehicleLabel = '',
+    double? receivedPreview,
   }) async {
     final l = layout ?? await InvoiceLayoutStorage.load();
     final c = _Palette(l);
@@ -157,6 +159,7 @@ class PdfService {
     await _loadFonts();
     await _loadImages();
     final visit = await VisitComparison.load(invoice);
+    final received = receivedPreview ?? await InvoiceReceived.receivedFor(invoice);
 
     // لوگو و آیکون اینستاگرام: انتخاب کاربر در صورت وجود، وگرنه پیش‌فرض assets.
     final headerLogo = await _tryLoadFileImage(l.logoCustomPath) ?? _logoImage;
@@ -217,6 +220,7 @@ class PdfService {
             padding: pw.EdgeInsets.fromLTRB(l.pageMarginLeft, l.spacingAfterTable, l.pageMarginRight, l.pageMarginBottom),
             child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
               _totals(l, c, invoice, settings),
+              if (received != null) _receivedBox(l, c, invoice, settings, received),
               if ((invoice.notes ?? '').isNotEmpty) ..._notesSection(l, c, invoice.notes!),
               pw.SizedBox(height: l.spacingAfterTotals),
               if (settings.termsText.isNotEmpty) _termsSection(l, c, settings.termsText),
@@ -653,7 +657,21 @@ class PdfService {
       ),
     ]);
   }
-
+    static pw.Widget _receivedBox(InvoiceLayoutSettings l, _Palette c,
+      Invoice invoice, AppSettings settings, double received) {
+    final rest = invoice.finalAmount - received;
+    pw.Widget text(String s) => pw.Text(_fa(s),
+        style: pw.TextStyle(fontSize: l.notesFontSize, color: c.darkGray));
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 4),
+      child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            text('مبلغ دریافتی: ${CurrencyFormatter.format(received, settings.currency)}'),
+            text('مانده بدهی: ${CurrencyFormatter.format(rest < 0 ? 0 : rest, settings.currency)}'),
+          ]),
+    );
+  }
   static pw.Widget _termsSection(InvoiceLayoutSettings l, _Palette c, String termsText) {
     final lines = termsText.split('\n').where((x) => x.trim().isNotEmpty).toList();
     if (lines.isEmpty) return pw.SizedBox();
