@@ -167,6 +167,7 @@ class InvoiceRepository {
     required List<SideCost> sideCosts,
     bool isDraft = false,
     bool financePay = false,
+    double? receivedAmount,
     List<PaymentLine> paymentLines = const [],
   }) async {
     final db = await _db.database;
@@ -198,7 +199,7 @@ class InvoiceRepository {
         await InvoicePaymentRepository.saveLines(txn, invoiceId, paymentLines);
       }
       if (!isDraft) {
-        await FinanceInvoicePosting.onInvoiceIssued(txn, invoiceId: invoiceId);
+        await InvoiceReceived.apply(txn, invoiceId: invoiceId, received: receivedAmount);
         await InvoicePaymentRepository.createForIssuedInvoice(txn, invoiceId: invoiceId);
       }
 
@@ -227,7 +228,7 @@ class InvoiceRepository {
   /// در صورت موفقیت، شماره‌ی نهایی فاکتور را برمی‌گرداند.
   /// در صورتی که رکورد پیش‌فاکتور نباشد یا قبلاً تبدیل شده باشد، استثنا
   /// پرتاب می‌شود.
-  Future<String> convertDraftToInvoice(int invoiceId) async {
+    Future<String> convertDraftToInvoice(int invoiceId, {double? receivedAmount}) async {
     final db = await _db.database;
     return db.transaction((txn) async {
       final rows = await txn.query('invoices', where: 'id = ?', whereArgs: [invoiceId]);
@@ -266,7 +267,7 @@ class InvoiceRepository {
         await _applyStockEffect(txn, item: item, invoiceType: invoice.type, invoiceId: invoiceId);
       }
 
-      await FinanceInvoicePosting.onInvoiceIssued(txn, invoiceId: invoiceId);
+      await InvoiceReceived.apply(txn, invoiceId: invoiceId, received: receivedAmount);
       await InvoicePaymentRepository.createForIssuedInvoice(txn, invoiceId: invoiceId);
 
       return newNumber;
