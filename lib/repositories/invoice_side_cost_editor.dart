@@ -56,6 +56,13 @@ class InvoiceSideCostEditor {
       if (rows.isEmpty) throw StateError('فاکتور یافت نشد');
       final itemsTotal = (rows.first['items_total'] as num?)?.toDouble() ?? 0.0;
       final sum = lines.fold<double>(0.0, (s, l) => s + l.amount);
+      final paidRows = await txn.rawQuery(
+          "SELECT SUM(amount) t FROM invoice_payments WHERE invoice_id = ? AND status = 'paid'",
+          [invoiceId]);
+      final paid = (paidRows.first['t'] as num?)?.toDouble() ?? 0.0;
+      if (itemsTotal + sum < paid - 0.5) {
+        throw StateError('جمع فاکتور نمی‌تواند از مبلغ دریافتی کمتر شود');
+      }
 
       await txn.delete('side_costs', where: 'invoice_id = ?', whereArgs: [invoiceId]);
       for (final l in lines) {
