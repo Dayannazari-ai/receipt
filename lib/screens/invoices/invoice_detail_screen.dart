@@ -18,6 +18,9 @@ import '../../utils/thousands_input_formatter.dart';
 import 'edit_draft_invoice_screen.dart';
 import '../receipt/payment_lines_editor.dart';
 import '../../repositories/invoice_void_repository.dart';
+import '../../repositories/invoice_payment_repository.dart';
+import 'invoice_preview_screen.dart';
+import 'received_summary.dart';
 
 class InvoiceDetailScreen extends StatefulWidget {
   final int invoiceId;
@@ -174,24 +177,29 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     }
   }
 
-  Future<void> _confirmConvertToInvoice() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('تبدیل به فاکتور اصلی'),
-        content: const Text(
-            'آیا این پیش‌فاکتور را به فاکتور اصلی تبدیل می‌کنید؟\nپس از تبدیل، ویرایش عادی فاکتور غیرفعال خواهد شد.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('تبدیل به فاکتور اصلی')),
-        ],
+    Future<void> _confirmConvertToInvoice() async {
+    final inv = _invoice!;
+    final lines = await InvoicePaymentRepository().getLines(inv.id!);
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<InvoicePreviewResult>(
+      MaterialPageRoute(
+        builder: (_) => InvoicePreviewScreen(
+          invoice: inv,
+          items: _items,
+          sideCosts: _sideCosts,
+          customer: _customer,
+          settings: _settings,
+          vehicleLabel: _vehicleLabel,
+          paymentLines: lines,
+        ),
       ),
     );
-    if (confirm != true) return;
+    if (result == null || !mounted) return;
 
     setState(() => _converting = true);
     try {
-      final newNumber = await _invoiceService.convertDraftToInvoice(_invoice!.id!);
+      final newNumber = await _invoiceService.convertDraftToInvoice(inv.id!,
+          receivedAmount: result.received);
       if (mounted) {
         _showMsg('فاکتور با شماره ${PersianDateUtil.toPersianDigits(newNumber)} صادر شد');
         await _load();
@@ -202,8 +210,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       if (mounted) setState(() => _converting = false);
     }
   }
-
-  @override
   Widget build(BuildContext context) {
     if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (_invoice == null) return const Scaffold(body: Center(child: Text('فاکتور یافت نشد')));
@@ -298,6 +304,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               _totalRow('هزینه جانبی', inv.sideCosts),
               const Divider(),
               _totalRow('جمع فاکتور', inv.finalAmount, bold: true),
+              ReceivedSummary(invoice: inv, currency: _settings.currency),
             ]),
           ),
         ),
