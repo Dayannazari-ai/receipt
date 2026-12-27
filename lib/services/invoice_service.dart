@@ -60,6 +60,7 @@ class InvoiceService {
     bool financePay = false,
     int? mileageKm,
     String? manualInvoiceNumber,
+    double? receivedAmount,
     List<PaymentLine> paymentLines = const [],
   }) async {
     if (lines.isEmpty) {
@@ -123,6 +124,7 @@ class InvoiceService {
         sideCosts.map((c) => SideCost(invoiceId: 0, title: c.title, amount: c.amount)).toList();
 
     return _invoiceRepo.createInvoice(
+      receivedAmount: receivedAmount,
       invoice: invoice,
       items: items,
       sideCosts: sideCostModels,
@@ -281,5 +283,6 @@ class InvoiceService {
   }
 
   /// تبدیل اتمیک پیش‌فاکتور به فاکتور اصلی. شماره‌ی نهایی فاکتور را برمی‌گرداند.
-  Future<String> convertDraftToInvoice(int invoiceId) => _invoiceRepo.convertDraftToInvoice(invoiceId);
+    Future<String> convertDraftToInvoice(int invoiceId, {double? receivedAmount}) =>
+      _invoiceRepo.convertDraftToInvoice(invoiceId, receivedAmount: receivedAmount);
 }
