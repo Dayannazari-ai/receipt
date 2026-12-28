@@ -14,6 +14,7 @@ import '../repositories/service_group_repository.dart';
 import 'invoice_layout_storage.dart';
 import 'service_expense_backup.dart';
 import '../repositories/invoice_payment_backup.dart';
+import 'invoice_signature_backup.dart';
 
 /// نگاشت شناسه‌ی قدیمی (داخل فایل Backup) به شناسه‌ی جدید/موجود در دیتابیس
 /// مقصد، برای برندها و مدل‌های خودرو.
@@ -270,6 +271,7 @@ class BackupService {
     final invoicePayments = await db.query('invoice_payments');
     envelope.data['invoice_payments'] = invoicePayments;
     envelope.recordCounts['invoice_payments'] = invoicePayments.length;
+     await addSignaturesToBackup(db, envelope.data, envelope.recordCounts);
     return _writeEnvelopeToFile(envelope, _fileNameFor(BackupType.invoices));
   }
 
@@ -348,6 +350,7 @@ class BackupService {
     final invoicePayments = await db.query('invoice_payments');
     data['invoice_payments'] = invoicePayments;
     counts['invoice_payments'] = invoicePayments.length;
+    await addSignaturesToBackup(db, data, counts);
 
     final envelope = BackupEnvelope(
       backupType: BackupType.full,
@@ -1167,6 +1170,7 @@ class BackupService {
             report,
           );
           await mergeInvoicePayments(txn, _list(data, 'invoice_payments'), _lastInvoiceIdMap, report);
+          await mergeInvoiceSignatures(txn, _list(data, 'invoice_signatures'), _lastInvoiceIdMap, report);
           break;
 
         case BackupType.settings:
@@ -1202,6 +1206,7 @@ class BackupService {
             report,
           );
           await mergeInvoicePayments(txn, _list(data, 'invoice_payments'), _lastInvoiceIdMap, report);
+          await mergeInvoiceSignatures(txn, _list(data, 'invoice_signatures'), _lastInvoiceIdMap, report);
           await _mergeFinance(txn, _list(data, 'finance_accounts'), _list(data, 'finance_transactions'), report);
           await _mergeFinanceCheques(
               txn, _list(data, 'finance_cheques'), _list(data, 'finance_transactions'), report);
@@ -1400,6 +1405,7 @@ class BackupService {
 
         // پرداخت‌ها و چک‌های فاکتور (فقط در Backup فاکتورها و کامل)
         await replaceInvoicePayments(txn, envelope.backupType, data, report);
+        await replaceInvoiceSignatures(txn, envelope.backupType, data, report);
         // هزینه‌های خدماتی (فقط در Backup کامل)
         if (envelope.backupType == BackupType.full) {
           await replaceServiceExpenses(txn, data, report);
@@ -1465,6 +1471,7 @@ class BackupService {
       'finance_transactions': 'تراکنش‌های مالی فروش کالا',
       'finance_cheques': 'چک‌های حساب مالی فروش کالا',
       'invoice_payments': 'پرداخت‌ها و چک‌های فاکتور',
+      'invoice_signatures': 'امضای مشتری',
     };
     return labels[key] ?? key;
   }
