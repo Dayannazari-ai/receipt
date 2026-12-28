@@ -33,6 +33,8 @@ import '../vehicles/vehicle_picker_sheet.dart';
 import '../voice_search_sheet.dart';
 import '../products/product_form_screen.dart';
 import 'quick_add_customer_dialog.dart';
+import 'dart:typed_data';
+import '../../repositories/invoice_signature_repository.dart';
 
 /// صفحه‌ی اصلی «رسید»: صدور فاکتور با انتخاب نوع، مشتری، اقلام، هزینه جانبی و نوع پرداخت.
 class ReceiptScreen extends StatefulWidget {
@@ -542,7 +544,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
   /// Dialog انتخاب نوع ذخیره: صدور فاکتور اصلی، ذخیره به‌عنوان پیش‌فاکتور، یا انصراف.
   /// «صدور فاکتور اصلی» اول پیش‌نمایش نشان می‌دهد و فقط با تأیید نهایی صادر می‌کند.
-  Future<void> _showIssueDialog() async {
+    Future<void> _issueAsFinal(double? received, Uint8List? signature) async {
     if (!_validateBeforeIssue()) return;
     if (!mounted) return;
     final choice = await showDialog<String>(
@@ -571,7 +573,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     );
     if (choice == 'final') {
      final result = await _showPreview();
-      if (result != null) await _issueAsFinal(result.received);
+      if (result != null) await _issueAsFinal(result.received, result.signature)
     } else if (choice == 'draft') {
       await _issueAsDraft();
     }
@@ -707,6 +709,13 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         manualInvoiceNumber: _manualNumber,
         receivedAmount: received,
       );
+            if (signature != null) {
+        try {
+          await InvoiceSignatureRepository().save(invoiceId, signature);
+        } catch (_) {
+          if (mounted) _showMsg('فاکتور صادر شد ولی امضا ذخیره نشد؛ از صفحه‌ی فاکتور دوباره امضا بگیرید');
+        }
+            }
 
       if (mounted) {
         setState(_resetFormAfterSave);
