@@ -161,7 +161,9 @@ class PdfService {
     await _loadImages();
     final visit = await VisitComparison.load(invoice);
     final received = receivedPreview ?? await InvoiceReceived.receivedFor(invoice);
-        pw.MemoryImage? customerSignature;
+
+    // امضای مشتری فقط وقتی چاپ می‌شود که با محتوای فعلی فاکتور بخواند.
+    pw.MemoryImage? customerSignature;
     if (invoice.id != null && invoice.isDraft == 0) {
       final s = await InvoiceSignatureRepository().info(invoice.id!);
       if (s.state == SignatureState.valid) customerSignature = pw.MemoryImage(s.image!);
@@ -231,14 +233,15 @@ class PdfService {
               pw.SizedBox(height: l.spacingAfterTotals),
               if (settings.termsText.isNotEmpty) _termsSection(l, c, settings.termsText),
               pw.SizedBox(height: l.spacingAfterTerms),
-                            if (visit != null) ...[
+              if (visit != null) ...[
                 visit.build(
                     borderColor: c.border,
                     textColor: c.darkGray,
                     horizontalPadding: l.tableCellHorizontalPadding),
                 pw.SizedBox(height: l.signatureLabelTopSpacing * 2),
               ],
-              _shift(_signatureRow(l, c, stampImage, customerSignature)), l.signatureOffsetX, l.signatureOffsetY),
+              _shift(_signatureRow(l, c, stampImage, customerSignature), l.signatureOffsetX,
+                  l.signatureOffsetY),
               pw.SizedBox(height: l.pageBottomExtraSpacing),
             ]),
           ),
@@ -254,8 +257,7 @@ class PdfService {
   }
 
   /// خط جداکننده‌ی عمودی بین بخش‌های سربرگ.
-    static pw.Widget _signatureRow(InvoiceLayoutSettings l, _Palette c, pw.MemoryImage? stampImage,
-      pw.MemoryImage? customerSignature) {(
+  static pw.Widget _headerDivider(InvoiceLayoutSettings l, _Palette c) => pw.Container(
         width: l.headerDividerWidth,
         height: l.headerDividerHeight,
         color: c.border,
@@ -458,344 +460,4 @@ class PdfService {
   static pw.Widget _customerInfoRow(
       InvoiceLayoutSettings l, _Palette c, Customer cust, String vehicleLabel, int? mileageKm) {
     // ترتیب لیست از چپ به راست فیزیکی است (جدول، RTL را خودکار نمی‌چرخاند).
-    final cells = <MapEntry<String, double>>[
-      if (mileageKm != null) MapEntry('کیلومتر مراجعه: ${CurrencyFormatter.formatPlain(mileageKm)}', 1.0),
-      if (vehicleLabel.trim().isNotEmpty) MapEntry('خودرو: ${vehicleLabel.trim().replaceAll(' - ', ' ')}', 1.3),
-      MapEntry('موبایل: ${PersianDateUtil.toPersianDigits(cust.mobile)}', 1.1),
-      MapEntry('مشتری: ${cust.name}', 1.3),
-    ];
-    pw.Widget cell(String text) => pw.Container(
-          height: l.customerBoxHeight > 0 ? l.customerBoxHeight : null,
-          alignment: pw.Alignment.center,
-          padding: pw.EdgeInsets.symmetric(
-              horizontal: l.tableCellHorizontalPadding, vertical: l.customerBoxPadding),
-          child: pw.Text(_fa(text),
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: l.customerBoxFontSize, color: c.text)),
-        );
-    return pw.Table(
-      border: pw.TableBorder.all(color: c.border, width: l.customerBoxBorderWidth),
-      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-      columnWidths: {
-        for (var i = 0; i < cells.length; i++) i: pw.FlexColumnWidth(cells[i].value),
-      },
-      children: [
-        pw.TableRow(
-          decoration: pw.BoxDecoration(color: c.lightGray),
-          children: cells.map((e) => cell(e.key)).toList(),
-        ),
-      ],
-    );
-  }
-
-  static pw.Widget _customerInfo(InvoiceLayoutSettings l, _Palette c, Customer cust, int? mileageKm) {
-    return pw.Container(
-      height: l.customerBoxHeight > 0 ? l.customerBoxHeight : null,
-      alignment: l.customerBoxHeight > 0 ? pw.Alignment.center : null,
-      padding: pw.EdgeInsets.all(l.customerBoxPadding),
-      decoration: pw.BoxDecoration(
-        color: c.lightGray,
-        border: pw.Border.all(color: c.border, width: l.customerBoxBorderWidth),
-        borderRadius: pw.BorderRadius.circular(l.customerBoxCornerRadius),
-      ),
-      child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-        pw.Text(_fa('مشتری: ${cust.name}'), style: pw.TextStyle(fontSize: l.customerBoxFontSize, color: c.text)),
-        pw.Text('موبایل: ${PersianDateUtil.toPersianDigits(cust.mobile)}',
-            style: pw.TextStyle(fontSize: l.customerBoxFontSize, color: c.text)),
-        if (mileageKm != null)
-          pw.Text('کیلومتر مراجعه: ${CurrencyFormatter.formatPlain(mileageKm)}',
-              style: pw.TextStyle(fontSize: l.customerBoxFontSize, color: c.text)),
-      ]),
-    );
-  }
-
-  /// جدول اقلام: ۵ ستون (ردیف / کد کالا‌خدمت / شرح / قیمت واحد / قیمت کل)،
-  /// بدون ستون تخفیف. تعداد ردیف دقیقاً برابر تعداد اقلام واقعی است؛ هیچ
-  /// ردیف خالی برای رساندن به یک عدد ثابت اضافه نمی‌شود، پس فاکتورهای کم‌قلم
-  /// جمع‌وجور می‌مانند و فاکتورهای پرقلم بدون سقف به صفحات بعد ادامه می‌یابند.
-  ///
-  /// نکته‌ی فنی: ویجت Table جهت RTL سند را برای ترتیب فیزیکی ستون‌ها در نظر
-  /// نمی‌گیرد، پس ترتیب لیست دستی برعکس شده: ایندکس ۰ = چپ‌ترین (قیمت کل)،
-  /// ایندکس ۴ = راست‌ترین (ردیف).
-  static pw.Widget _itemsTable(InvoiceLayoutSettings l, _Palette c, List<InvoiceItem> items) {
-    pw.Widget cell(String text) => pw.Padding(
-          padding: pw.EdgeInsets.symmetric(
-              vertical: l.tableRowVerticalPadding, horizontal: l.tableCellHorizontalPadding),
-          child: pw.Text(_fa(text),
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: l.tableCellFontSize, color: c.text)),
-        );
-
-    pw.TableRow headerRow() => pw.TableRow(
-          decoration: pw.BoxDecoration(color: c.darkGray),
-          children: ['قیمت کل', 'قیمت واحد', 'شرح', 'کد', 'ردیف']
-              .map((v) => pw.Container(
-                    alignment: pw.Alignment.center,
-                    padding: pw.EdgeInsets.symmetric(
-                        vertical: l.tableRowVerticalPadding + l.tableHeaderExtraVerticalPadding),
-                    child: pw.Text(v,
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                            fontSize: l.tableHeaderFontSize,
-                            fontWeight: pw.FontWeight.bold,
-                            color: c.white)),
-                  ))
-              .toList(),
-        );
-
-    pw.TableRow dataRow(List<String> values, bool isEven) => pw.TableRow(
-          decoration: pw.BoxDecoration(color: isEven ? c.lightGray : c.white),
-          children: values.map(cell).toList(),
-        );
-
-    return pw.Table(
-      border: pw.TableBorder.all(color: c.border, width: l.tableBorderWidth),
-      columnWidths: {
-        0: pw.FlexColumnWidth(l.colWidthTotalPrice),
-        1: pw.FlexColumnWidth(l.colWidthUnitPrice),
-        2: pw.FlexColumnWidth(l.colWidthDescription),
-        3: pw.FlexColumnWidth(l.colWidthItemCode),
-        4: pw.FlexColumnWidth(l.colWidthRow),
-      },
-      children: [
-        headerRow(),
-        for (var i = 0; i < items.length; i++)
-          dataRow([
-            CurrencyFormatter.formatPlain(items[i].total),
-            CurrencyFormatter.formatPlain(items[i].unitPrice),
-            items[i].description,
-            (items[i].itemCode == null || items[i].itemCode!.isEmpty)
-                ? '—'
-                : PersianDateUtil.toPersianDigits(items[i].itemCode!),
-            PersianDateUtil.toPersianDigits('${i + 1}'),
-          ], i.isEven),
-      ],
-    );
-  }
-
-  /// جدول مستقل هزینه‌های جانبی: ردیف / شرح هزینه / مبلغ. همیشه بعد از
-  /// پایان کامل جدول اقلام اصلی می‌آید، هرگز بین اقلام اصلی قرار نمی‌گیرد،
-  /// چون خودش یک آیتم مستقل در لیست build سند است.
-  static pw.Widget _sideCostsTable(
-      InvoiceLayoutSettings l, _Palette c, List<SideCost> sideCosts, AppSettings settings) {
-    pw.Widget cell(String text) => pw.Padding(
-          padding: pw.EdgeInsets.symmetric(
-              vertical: l.tableRowVerticalPadding, horizontal: l.tableCellHorizontalPadding),
-          child: pw.Text(_fa(text),
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: l.sideCostsItemFontSize, color: c.text)),
-        );
-
-    pw.TableRow headerRow() => pw.TableRow(
-          decoration: pw.BoxDecoration(color: c.darkGray),
-          children: ['مبلغ', 'شرح هزینه', 'ردیف']
-              .map((v) => pw.Container(
-                    alignment: pw.Alignment.center,
-                    padding: pw.EdgeInsets.symmetric(
-                        vertical: l.tableRowVerticalPadding + l.tableHeaderExtraVerticalPadding),
-                    child: pw.Text(v,
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                            fontSize: l.sideCostsTitleFontSize,
-                            fontWeight: pw.FontWeight.bold,
-                            color: c.white)),
-                  ))
-              .toList(),
-        );
-
-    pw.TableRow dataRow(List<String> values, bool isEven) => pw.TableRow(
-          decoration: pw.BoxDecoration(color: isEven ? c.lightGray : c.white),
-          children: values.map(cell).toList(),
-        );
-
-    return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      pw.Text(_fa('هزینه‌های جانبی'),
-          style: pw.TextStyle(
-              fontWeight: pw.FontWeight.bold, fontSize: l.sideCostsTitleFontSize, color: c.darkGray)),
-      pw.SizedBox(height: 3),
-      pw.Table(
-        border: pw.TableBorder.all(color: c.border, width: l.tableBorderWidth),
-        columnWidths: const {
-          0: pw.FlexColumnWidth(0.30), // مبلغ
-          1: pw.FlexColumnWidth(0.55), // شرح هزینه
-          2: pw.FlexColumnWidth(0.15), // ردیف
-        },
-        children: [
-          headerRow(),
-          for (var i = 0; i < sideCosts.length; i++)
-            dataRow([
-              CurrencyFormatter.format(sideCosts[i].amount, settings.currency),
-              sideCosts[i].title,
-              PersianDateUtil.toPersianDigits('${i + 1}'),
-            ], i.isEven),
-        ],
-      ),
-    ]);
-  }
-
-  static List<pw.Widget> _notesSection(InvoiceLayoutSettings l, _Palette c, String notes) {
-    return [
-      pw.SizedBox(height: l.notesTopSpacing),
-      pw.Text(_fa('توضیحات: $notes'), style: pw.TextStyle(fontSize: l.notesFontSize, color: c.text)),
-    ];
-  }
-
-  static pw.Widget _totals(InvoiceLayoutSettings l, _Palette c, Invoice invoice, AppSettings settings) {
-    return pw.Row(children: [
-      pw.Container(width: l.totalsAccentBarWidth, height: l.totalsAccentBarHeight, color: c.orange),
-      pw.SizedBox(width: l.totalsAccentBarSpacing),
-      pw.Expanded(
-        child: pw.Container(
-          padding: pw.EdgeInsets.symmetric(
-              horizontal: l.totalsBoxHorizontalPadding, vertical: l.totalsBoxVerticalPadding),
-          decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: c.borderStrong, width: l.totalsBoxBorderWidth),
-            color: c.lightGray,
-          ),
-          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-            pw.Text('جمع کل فاکتور',
-                style: pw.TextStyle(
-                    fontSize: l.totalsBoldFontSize, fontWeight: pw.FontWeight.bold, color: c.darkGray)),
-            pw.Text(CurrencyFormatter.format(invoice.finalAmount, settings.currency),
-                style: pw.TextStyle(
-                    fontSize: l.totalsBoldFontSize, fontWeight: pw.FontWeight.bold, color: c.orange)),
-          ]),
-        ),
-      ),
-    ]);
-  }
-    static pw.Widget _receivedBox(InvoiceLayoutSettings l, _Palette c,
-      Invoice invoice, AppSettings settings, double received) {
-    final rest = invoice.finalAmount - received;
-    pw.Widget text(String s) => pw.Text(_fa(s),
-        style: pw.TextStyle(fontSize: l.notesFontSize, color: c.darkGray));
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(top: 4),
-      child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            text('مبلغ دریافتی: ${CurrencyFormatter.format(received, settings.currency)}'),
-            text('مانده بدهی: ${CurrencyFormatter.format(rest < 0 ? 0 : rest, settings.currency)}'),
-          ]),
-    );
-  }
-  static pw.Widget _termsSection(InvoiceLayoutSettings l, _Palette c, String termsText) {
-    final lines = termsText.split('\n').where((x) => x.trim().isNotEmpty).toList();
-    if (lines.isEmpty) return pw.SizedBox();
-
-    final columnCount = l.termsColumnCount.clamp(1, 3);
-    final perColumn = (lines.length / columnCount).ceil();
-    final columns = <List<String>>[];
-    for (var i = 0; i < columnCount; i++) {
-      final start = i * perColumn;
-      if (start >= lines.length) break;
-      final end = (start + perColumn).clamp(0, lines.length);
-      columns.add(lines.sublist(start, end));
-    }
-
-    pw.Widget bullet(String text) => pw.Padding(
-          padding: pw.EdgeInsets.only(bottom: l.termsLineSpacing),
-          child: pw.Text(_fa('•  $text'), style: pw.TextStyle(fontSize: l.termsFontSize, color: c.darkGray)),
-        );
-
-    final columnWidgets = <pw.Widget>[];
-    for (var i = 0; i < columns.length; i++) {
-      if (i > 0) {
-        columnWidgets.add(pw.Container(
-            width: l.termsColumnDividerWidth,
-            color: c.border,
-            margin: pw.EdgeInsets.symmetric(horizontal: l.termsColumnDividerMargin)));
-      }
-      columnWidgets.add(pw.Expanded(
-        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: columns[i].map(bullet).toList()),
-      ));
-    }
-
-    return pw.Container(
-      width: double.infinity,
-      padding: pw.EdgeInsets.all(l.termsBoxPadding),
-      decoration: pw.BoxDecoration(
-        color: c.lightGray,
-        border: pw.Border.all(color: c.border, width: l.termsBoxBorderWidth),
-        borderRadius: pw.BorderRadius.circular(l.termsBoxCornerRadius),
-      ),
-      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-        pw.Row(children: [
-          if (_importantIconImage != null)
-            pw.Padding(
-              padding: pw.EdgeInsets.only(left: l.termsIconLeftPadding),
-              child: pw.Image(_importantIconImage!, width: l.importantIconSize, height: l.importantIconSize),
-            )
-          else ...[
-            pw.Container(width: l.termsFallbackBarWidth, height: l.termsFallbackBarHeight, color: c.orange),
-            pw.SizedBox(width: l.termsFallbackBarSpacing),
-          ],
-          pw.Text('نکات مهم:',
-              style: pw.TextStyle(
-                  fontWeight: pw.FontWeight.bold, fontSize: l.termsTitleFontSize, color: c.darkGray)),
-        ]),
-        pw.SizedBox(height: l.termsTitleToContentSpacing),
-        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: columnWidgets),
-      ]),
-    );
-  }
-
-  static pw.Widget _signatureRow(InvoiceLayoutSettings l, _Palette c, pw.MemoryImage? stampImage) {
-    pw.Widget signatureBox(String label) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-          pw.Container(
-            height: l.signatureBoxHeight,
-            decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: c.borderStrong, width: l.signatureBoxBorderWidth)),
-          ),
-          pw.SizedBox(height: l.signatureLabelTopSpacing),
-          pw.Text(label,
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: l.signatureLabelFontSize, color: c.darkGray)),
-        ]);
-
-    return pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Expanded(
-        child: customerSignature == null
-            ? signatureBox('امضای مشتری')
-            : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-                pw.Container(
-                  height: l.signatureBoxHeight,
-                  padding: const pw.EdgeInsets.all(2),
-                  decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: c.borderStrong, width: l.signatureBoxBorderWidth)),
-                  child: pw.Center(child: pw.Image(customerSignature, fit: pw.BoxFit.contain)),
-                ),
-                pw.SizedBox(height: l.signatureLabelTopSpacing),
-                pw.Text('امضای مشتری',
-                    textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(fontSize: l.signatureLabelFontSize, color: c.darkGray)),
-              ]),
-      ),
-      pw.SizedBox(width: l.signatureBetweenBoxesSpacing),
-      pw.Expanded(
-        child: stampImage != null
-            ? pw.Column(children: [
-                pw.Container(
-                  height: l.stampImageSize,
-                  alignment: pw.Alignment.center,
-                  child: pw.Image(stampImage, height: l.stampImageSize),
-                ),
-                pw.SizedBox(height: l.signatureLabelTopSpacing),
-                pw.Text('مهر و امضای کارگاه',
-                    textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(fontSize: l.signatureLabelFontSize, color: c.darkGray)),
-              ])
-            : signatureBox('مهر و امضای کارگاه'),
-      ),
-    ]);
-  }
-
-  static Future<void> printInvoice(File pdfFile) async {
-    await Printing.layoutPdf(onLayout: (format) => pdfFile.readAsBytes());
-  }
-
-  static Future<void> shareInvoice(File pdfFile, String invoiceNumber) async {
-    final safeNumber = invoiceNumber.replaceAll('/', '-');
-    await Printing.sharePdf(bytes: await pdfFile.readAsBytes(), filename: 'invoice_$safeNumber.pdf');
-  }
-}
+    final cells = <MapEntry
