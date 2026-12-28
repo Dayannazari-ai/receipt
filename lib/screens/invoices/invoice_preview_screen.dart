@@ -8,11 +8,14 @@ import '../../services/pdf_service.dart';
 import '../../utils/currency_formatter.dart';
 import '../../utils/persian_date.dart';
 import '../../utils/thousands_input_formatter.dart';
+import 'dart:typed_data';
+import 'signature_screen.dart';
 
 /// خروجی تأیید نهایی. received = null یعنی مبلغ دریافتی ثبت نمی‌شود (خرید کالا).
 class InvoicePreviewResult {
   final double? received;
-  const InvoicePreviewResult({this.received});
+  final Uint8List? signature;
+  const InvoicePreviewResult({this.received, this.signature});
 }
 
 /// پیش‌نمایش فاکتور قبل از صدور نهایی. چیزی در دیتابیس نوشته نمی‌شود.
@@ -45,6 +48,22 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
   final _receivedCtrl = TextEditingController();
   double? _shown; // مبلغی که الان در PDF چاپ شده
   Widget? _pdf;
+    bool _askSignature = false;
+
+  Future<void> _confirm() async {
+    Uint8List? png;
+    if (_askSignature) {
+      png = await Navigator.of(context).push<Uint8List>(MaterialPageRoute(
+        builder: (_) => SignatureScreen(
+            summary:
+                '${widget.customer?.name ?? ''}  •  جمع فاکتور: ${_money(_inv.finalAmount)}'),
+      ));
+      if (png == null || !mounted) return; // انصراف: فاکتور صادر نمی‌شود
+    }
+    Navigator.of(context).pop(InvoicePreviewResult(
+        received: !_hasReceived ? null : (_editable ? _typed : _shown),
+        signature: png));
+  }
 
   Invoice get _inv => widget.invoice;
   bool get _hasReceived => _inv.type != InvoiceType.productPurchase;
@@ -188,6 +207,15 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
         ),
         if (_hasReceived) _receivedPanel(),
         Expanded(child: _pdf!),
+                if (MediaQuery.of(context).viewInsets.bottom == 0)
+          CheckboxListTile(
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _askSignature,
+            onChanged: (v) => setState(() => _askSignature = v ?? false),
+            title: const Text(
+                'مشتری فاکتور را بررسی کرده و درخواست ثبت تأیید و امضای ایشان را دارم.'),
+          ),
         SafeArea(
           top: false,
           child: Padding(
@@ -208,12 +236,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
                       foregroundColor: Colors.white),
                   icon: const Icon(Icons.check_circle_outline),
                   label: const Text('تأیید و صدور نهایی'),
-                  onPressed: _valid
-                      ? () => Navigator.of(context).pop(InvoicePreviewResult(
-                          received: !_hasReceived
-                              ? null
-                              : (_editable ? _typed : _shown)))
-                      : null,
+                                    onPressed: _valid ? _confirm : null,
                 ),
               ),
             ]),
