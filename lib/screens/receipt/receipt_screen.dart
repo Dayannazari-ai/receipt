@@ -544,7 +544,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
   /// Dialog انتخاب نوع ذخیره: صدور فاکتور اصلی، ذخیره به‌عنوان پیش‌فاکتور، یا انصراف.
   /// «صدور فاکتور اصلی» اول پیش‌نمایش نشان می‌دهد و فقط با تأیید نهایی صادر می‌کند.
-    Future<void> _issueAsFinal(double? received, Uint8List? signature) async {
+      Future<void> _showIssueDialog() async {
     if (!_validateBeforeIssue()) return;
     if (!mounted) return;
     final choice = await showDialog<String>(
@@ -573,7 +573,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     );
     if (choice == 'final') {
      final result = await _showPreview();
-      if (result != null) await _issueAsFinal(result.received, result.signature)
+     if (result != null) await _issueAsFinal(result.received, result.signature); 
     } else if (choice == 'draft') {
       await _issueAsDraft();
     }
@@ -680,7 +680,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   }
 
   /// صدور فاکتور اصلی. منطق دقیقاً مثل قبل است؛ فقط vehicleId هم منتقل می‌شود.
-    Future<void> _issueAsFinal(double? received) async {
+      Future<void> _issueAsFinal(double? received, Uint8List? signature) async {
     setState(() => _issuing = true);
     try {
       final customerId = await _resolveCustomerId();
