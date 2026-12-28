@@ -28,7 +28,7 @@ class DatabaseHelper {
   // کالا» برای فاکتور خرید؛ پیش‌فرض ۰ پس فاکتورهای قبلی تغییری نمی‌کنند).
   // نسخه ۱۴: ستون code_prefix روی service_categories (پیشوند کد خدمات هر دسته).
   // نسخه ۱۵: جدول service_groups (مجموعه خدمات) و ستون services.service_group_id.
-  static const int dbVersion = 15;
+  static const int dbVersion = 16;
   Database? _db;
 
   Future<Database> get database async {
@@ -45,6 +45,7 @@ class DatabaseHelper {
       version: dbVersion,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
+      onOpen: (db) async => db.execute(_signatureSchema),
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
     );
   }
