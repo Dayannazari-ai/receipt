@@ -13,6 +13,7 @@ import '../utils/persian_date.dart';
 import 'invoice_layout_storage.dart';
 import 'visit_comparison.dart';
 import '../repositories/invoice_received.dart';
+import '../repositories/invoice_signature_repository.dart';
 
 /// رنگ‌های PDF که از [InvoiceLayoutSettings] ساخته می‌شوند.
 class _Palette {
@@ -160,6 +161,11 @@ class PdfService {
     await _loadImages();
     final visit = await VisitComparison.load(invoice);
     final received = receivedPreview ?? await InvoiceReceived.receivedFor(invoice);
+        pw.MemoryImage? customerSignature;
+    if (invoice.id != null && invoice.isDraft == 0) {
+      final s = await InvoiceSignatureRepository().info(invoice.id!);
+      if (s.state == SignatureState.valid) customerSignature = pw.MemoryImage(s.image!);
+    }
 
     // لوگو و آیکون اینستاگرام: انتخاب کاربر در صورت وجود، وگرنه پیش‌فرض assets.
     final headerLogo = await _tryLoadFileImage(l.logoCustomPath) ?? _logoImage;
@@ -232,7 +238,7 @@ class PdfService {
                     horizontalPadding: l.tableCellHorizontalPadding),
                 pw.SizedBox(height: l.signatureLabelTopSpacing * 2),
               ],
-              _shift(_signatureRow(l, c, stampImage), l.signatureOffsetX, l.signatureOffsetY),
+              _shift(_signatureRow(l, c, stampImage, customerSignature)), l.signatureOffsetX, l.signatureOffsetY),
               pw.SizedBox(height: l.pageBottomExtraSpacing),
             ]),
           ),
@@ -248,7 +254,8 @@ class PdfService {
   }
 
   /// خط جداکننده‌ی عمودی بین بخش‌های سربرگ.
-  static pw.Widget _headerDivider(InvoiceLayoutSettings l, _Palette c) => pw.Container(
+    static pw.Widget _signatureRow(InvoiceLayoutSettings l, _Palette c, pw.MemoryImage? stampImage,
+      pw.MemoryImage? customerSignature) {(
         width: l.headerDividerWidth,
         height: l.headerDividerHeight,
         color: c.border,
@@ -747,7 +754,23 @@ class PdfService {
         ]);
 
     return pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      pw.Expanded(child: signatureBox('امضای مشتری')),
+            pw.Expanded(
+        child: customerSignature == null
+            ? signatureBox('امضای مشتری')
+            : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+                pw.Container(
+                  height: l.signatureBoxHeight,
+                  padding: const pw.EdgeInsets.all(2),
+                  decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: c.borderStrong, width: l.signatureBoxBorderWidth)),
+                  child: pw.Center(child: pw.Image(customerSignature, fit: pw.BoxFit.contain)),
+                ),
+                pw.SizedBox(height: l.signatureLabelTopSpacing),
+                pw.Text('امضای مشتری',
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(fontSize: l.signatureLabelFontSize, color: c.darkGray)),
+              ]),
+      ),
       pw.SizedBox(width: l.signatureBetweenBoxesSpacing),
       pw.Expanded(
         child: stampImage != null
