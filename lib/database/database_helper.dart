@@ -287,13 +287,30 @@ class DatabaseHelper {
     for (final sql in _financeSchema) {
       batch.execute(sql);
     }
-
+    
+     batch.execute(_signatureSchema);
     await batch.commit(noResult: true);
   }
 
   /// جدول‌های حساب مالی فروش کالا (نسخه‌ی ۷ و ۸). هم در نصب تازه و هم در
   /// ارتقا استفاده می‌شود. همه‌ی دستورها IF NOT EXISTS هستند تا اجرای
   /// مجدد بی‌خطر باشد.
+    // نسخه ۱۶: امضای مشتری.
+  static const String _signatureSchema = '''
+    CREATE TABLE IF NOT EXISTS invoice_signatures (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL,
+      image TEXT NOT NULL,
+      signed_at TEXT NOT NULL,
+      consent_text TEXT NOT NULL,
+      total_amount REAL,
+      received_amount REAL,
+      content_hash TEXT NOT NULL,
+      backup_uid TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (invoice_id) REFERENCES invoices(id)
+    )
+  ''';
   static const List<String> _financeSchema = [
     '''
       CREATE TABLE IF NOT EXISTS finance_accounts (
@@ -390,6 +407,7 @@ class DatabaseHelper {
   /// نصب موجود (کاربر قبلی): فقط ستون‌های جدید با ALTER TABLE اضافه می‌شوند.
   /// هیچ جدولی حذف یا بازسازی نمی‌شود و هیچ داده‌ای از بین نمی‌رود.
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+     if (oldVersion < 16) await db.execute(_signatureSchema);
     if (oldVersion < 15) {
       // نسخه ۱۵: مجموعه خدمات. فقط یک جدول جدید و یک ستون خالی‌پذیر اضافه می‌شود.
       // هیچ خدمت، کد، قیمت، برند/مدل، برچسب صوتی یا فاکتوری تغییر نمی‌کند و
