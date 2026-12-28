@@ -21,6 +21,8 @@ import '../../repositories/invoice_void_repository.dart';
 import '../../repositories/invoice_payment_repository.dart';
 import 'invoice_preview_screen.dart';
 import 'received_summary.dart';
+import '../../repositories/invoice_signature_repository.dart';
+import 'signature_section.dart';
 
 class InvoiceDetailScreen extends StatefulWidget {
   final int invoiceId;
@@ -200,6 +202,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     try {
       final newNumber = await _invoiceService.convertDraftToInvoice(inv.id!,
           receivedAmount: result.received);
+            final png = result.signature;
+      if (png != null) {
+        try {
+          await InvoiceSignatureRepository().save(inv.id!, png);
+        } catch (_) {
+          if (mounted) _showMsg('امضا ذخیره نشد؛ دوباره از همین صفحه امضا بگیرید');
+        }
+      }
       if (mounted) {
         _showMsg('فاکتور با شماره ${PersianDateUtil.toPersianDigits(newNumber)} صادر شد');
         await _load();
@@ -305,6 +315,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               const Divider(),
               _totalRow('جمع فاکتور', inv.finalAmount, bold: true),
               ReceivedSummary(invoice: inv, currency: _settings.currency),
+                            SignatureSection(invoice: inv, customerName: _customer?.name ?? ''),
             ]),
           ),
         ),
