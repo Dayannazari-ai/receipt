@@ -85,9 +85,13 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
           .fold(0.0, (s, l) => s + l.amount);
     }
     _shown = initial;
+        final raw = initial.toStringAsFixed(0);
     _receivedCtrl.text = ThousandsInputFormatter()
-        .formatEditUpdate(TextEditingValue.empty,
-            TextEditingValue(text: initial.toStringAsFixed(0)))
+        .formatEditUpdate(
+            TextEditingValue.empty,
+            TextEditingValue(
+                text: raw,
+                selection: TextSelection.collapsed(offset: raw.length)))
         .text;
   }
 
