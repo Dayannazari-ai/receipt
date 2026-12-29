@@ -18,6 +18,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
   Size _padSize = Size.zero;
   int? _pointer;
   bool _accepted = false;
+  bool? _wantsPaper; // null = انتخاب نشده
   bool _saving = false;
 
   /// طول کل خطوط؛ یک نقطه یا لمس تصادفی امضا حساب نمی‌شود.
@@ -34,7 +35,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
   Offset _clamp(Offset p) => Offset(
       p.dx.clamp(0.0, _padSize.width), p.dy.clamp(0.0, _padSize.height));
 
-    Future<void> _confirm() async {
+  Future<void> _confirm() async {
     setState(() => _saving = true);
     final points = _strokes.expand((s) => s).toList();
     final minX = points.map((p) => p.dx).reduce(min);
@@ -61,8 +62,27 @@ class _SignatureScreenState extends State<SignatureScreen> {
         .toImage((width * scale).ceil(), (height * scale).ceil());
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     if (!mounted) return;
+    if (_wantsPaper == true) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('مشتری درخواست فاکتور کاغذی دارد'),
+          duration: Duration(seconds: 6)));
+    }
     Navigator.of(context).pop<Uint8List>(data!.buffer.asUint8List());
   }
+
+  Widget _paperOption(String label, bool value) => InkWell(
+        onTap: () =>
+            setState(() => _wantsPaper = _wantsPaper == value ? null : value),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Checkbox(
+            value: _wantsPaper == value,
+            onChanged: (v) =>
+                setState(() => _wantsPaper = v == true ? value : null),
+          ),
+          Text(label,
+              style: const TextStyle(color: Colors.black, fontSize: 14)),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -95,9 +115,19 @@ class _SignatureScreenState extends State<SignatureScreen> {
                 value: _accepted,
                 onChanged: (v) => setState(() => _accepted = v ?? false),
                 title: const Text(
-                    'بنده متن فاکتور را مطالعه نموده و اقلام و نرخ‌های درج‌شده در فاکتور را تأیید می‌نمایم.',
+                    'بنده متن فاکتور و توضیحات آن را کامل مطالعه نمودم و اقلام و نرخ‌های درج‌شده در فاکتور را تأیید می‌نمایم.',
                     style: black),
               ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  const Text('بنده درخواست فاکتور کاغذی:', style: black),
+                  _paperOption('دارم', true),
+                  _paperOption('ندارم', false),
+                ],
+              ),
+              const SizedBox(height: 4),
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
