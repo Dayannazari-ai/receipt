@@ -34,14 +34,20 @@ class _SignatureScreenState extends State<SignatureScreen> {
   Offset _clamp(Offset p) => Offset(
       p.dx.clamp(0.0, _padSize.width), p.dy.clamp(0.0, _padSize.height));
 
-  Future<void> _confirm() async {
+    Future<void> _confirm() async {
     setState(() => _saving = true);
     final points = _strokes.expand((s) => s).toList();
-    // برش به اندازه‌ی خودِ امضا تا در کادر فاکتور درشت و خوانا باشد.
-    final left = points.map((p) => p.dx).reduce(min) - 8;
-    final top = points.map((p) => p.dy).reduce(min) - 8;
-    final width = points.map((p) => p.dx).reduce(max) + 8 - left;
-    final height = points.map((p) => p.dy).reduce(max) + 8 - top;
+    final minX = points.map((p) => p.dx).reduce(min);
+    final maxX = points.map((p) => p.dx).reduce(max);
+    final minY = points.map((p) => p.dy).reduce(min);
+    final maxY = points.map((p) => p.dy).reduce(max);
+    // ضخامت خط متناسب با اندازه‌ی امضا، تا بعد از کوچک‌شدن در PDF خوانا بماند.
+    final stroke = max(2.8, max(maxY - minY, (maxX - minX) / 5) / 32);
+    final pad = stroke + 6;
+    final left = minX - pad;
+    final top = minY - pad;
+    final width = maxX - minX + pad * 2;
+    final height = maxY - minY + pad * 2;
     const scale = 3.0;
 
     final recorder = ui.PictureRecorder();
@@ -49,7 +55,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
     canvas.scale(scale);
     canvas.drawColor(Colors.white, BlendMode.src);
     canvas.translate(-left, -top);
-    _StrokesPainter(_strokes).paint(canvas, _padSize);
+    _StrokesPainter(_strokes, stroke).paint(canvas, _padSize);
     final image = await recorder
         .endRecording()
         .toImage((width * scale).ceil(), (height * scale).ceil());
@@ -162,13 +168,14 @@ class _SignatureScreenState extends State<SignatureScreen> {
 
 class _StrokesPainter extends CustomPainter {
   final List<List<Offset>> strokes;
-  _StrokesPainter(this.strokes);
+  final double strokeWidth;
+  _StrokesPainter(this.strokes, [this.strokeWidth = 2.8]);
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = Colors.black
-      ..strokeWidth = 2.8
+      ..strokeWidth = strokeWidth
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
