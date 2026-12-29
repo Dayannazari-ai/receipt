@@ -64,7 +64,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
     if (!mounted) return;
     if (_wantsPaper == true) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('مشتری درخواست فاکتور کاغذی دارد'),
+         content: Text('مشتری درخواست فاکتور دستی یا فیزیکی را دارد'),
           duration: Duration(seconds: 6)));
     }
     Navigator.of(context).pop<Uint8List>(data!.buffer.asUint8List());
@@ -122,7 +122,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 children: [
-                  const Text('بنده درخواست فاکتور کاغذی:', style: black),
+                  const Text('بنده درخواست فاکتور دستی یا فیزیکی را دارم:', style: black),
                   _paperOption('دارم', true),
                   _paperOption('ندارم', false),
                 ],
