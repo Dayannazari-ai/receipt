@@ -106,7 +106,7 @@ jobs:
           grep -nE 'SYSTEM_ALERT_WINDOW|READ_CONTACTS|CallerIdScreeningService|BIND_SCREENING' "$MANIFEST"
           echo "---- MainActivity head ----"
           head -n 5 "$MA"
-   
+
       - name: Get packages
         run: flutter pub get
       - name: Force compileSdk 36 everywhere
@@ -164,8 +164,10 @@ jobs:
           name: receipt-app-release
           path: build/app/outputs/flutter-apk/app-release.apk
       - name: Build APK (debug, diagnostic)
+        if: false
         run: flutter build apk --debug
       - name: Upload debug APK
+        if: false
         uses: actions/upload-artifact@v4
         with:
           name: receipt-app-debug
