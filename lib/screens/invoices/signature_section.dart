@@ -59,6 +59,19 @@ class _SignatureSectionState extends State<SignatureSection> {
         return Column(children: [
           const Divider(),
           Text(text, style: TextStyle(color: color, fontSize: 13)),
+          if (info.wantsPaper != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                info.wantsPaper!
+                    ? 'مشتری درخواست فاکتور فیزیکی دارد'
+                    : 'مشتری فاکتور فیزیکی نمی‌خواهد',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: info.wantsPaper! ? Colors.red : Colors.grey),
+              ),
+            ),
           if (info.state != SignatureState.valid)
             TextButton.icon(
               icon: const Icon(Icons.draw_outlined, size: 18),
