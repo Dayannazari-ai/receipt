@@ -10,7 +10,8 @@ class SignatureInfo {
   final SignatureState state;
   final Uint8List? image;
   final DateTime? signedAt;
-  const SignatureInfo(this.state, [this.image, this.signedAt]);
+  final bool? wantsPaper; // null = انتخاب نشده
+  const SignatureInfo(this.state, [this.image, this.signedAt, this.wantsPaper]);
 }
 
 /// امضا و تأیید مشتری برای فاکتور نهایی. امضا به معنای پرداخت نیست.
@@ -19,11 +20,15 @@ class InvoiceSignatureRepository {
       'اینجانب تأیید می‌نمایم که فاکتور را مطالعه کرده‌ام و اقلام، شرح خدمات، '
       'تعداد و نرخ‌های درج‌شده در آن را بررسی نموده و مورد تأیید قرار می‌دهم.';
 
+  static const String _paperYes = 'درخواست فاکتور فیزیکی: دارد';
+  static const String _paperNo = 'درخواست فاکتور فیزیکی: ندارد';
+
+  /// انتخاب مشتری در صفحه‌ی امضا؛ همراه همان امضا ذخیره می‌شود.
+  static bool? pendingWantsPaper;
+
   final _db = DatabaseHelper.instance;
 
-  /// اثر انگشت محتوای مؤثر: نوع فاکتور، اقلام (شرح، کد، تعداد، نرخ)،
-  /// هزینه‌های جانبی و جمع کل. شماره، نوع پرداخت، دریافتی، توضیحات و
-  /// اطلاعات مشتری در آن نیست. ترتیب ردیف‌ها هم اثری ندارد.
+  /// اثر انگشت محتوای مؤثر: نوع فاکتور، اقلام، هزینه‌های جانبی و جمع کل.
   static Future<String> _fingerprint(
       DatabaseExecutor db, Map<String, Object?> inv) async {
     String n(Object? v) => ((v as num?)?.toDouble() ?? 0).toStringAsFixed(2);
@@ -49,6 +54,10 @@ class InvoiceSignatureRepository {
   }
 
   Future<void> save(int invoiceId, Uint8List png) async {
+    final paper = pendingWantsPaper;
+    final text = paper == null
+        ? consentText
+        : '$consentText\n${paper ? _paperYes : _paperNo}';
     final db = await _db.database;
     await db.transaction((txn) async {
       final rows = await txn.query('invoices',
@@ -67,7 +76,7 @@ class InvoiceSignatureRepository {
         'invoice_id': invoiceId,
         'image': base64Encode(png),
         'signed_at': now,
-        'consent_text': consentText,
+        'consent_text': text,
         'total_amount': inv['final_amount'],
         'received_amount': paid.first['t'],
         'content_hash': await _fingerprint(txn, inv),
@@ -76,6 +85,7 @@ class InvoiceSignatureRepository {
         'created_at': now,
       });
     });
+    pendingWantsPaper = null;
   }
 
   /// آخرین امضای فاکتور و اینکه هنوز با محتوای فعلی می‌خواند یا نه.
@@ -92,10 +102,15 @@ class InvoiceSignatureRepository {
     if (inv.isEmpty) return const SignatureInfo(SignatureState.none);
     final same =
         sig.first['content_hash'] == await _fingerprint(db, inv.first);
+    final text = (sig.first['consent_text'] as String?) ?? '';
+    final bool? paper = text.contains(_paperYes)
+        ? true
+        : (text.contains(_paperNo) ? false : null);
     return SignatureInfo(
       same ? SignatureState.valid : SignatureState.outdated,
       base64Decode(sig.first['image'] as String),
       DateTime.tryParse((sig.first['signed_at'] as String?) ?? ''),
+      paper,
     );
   }
 }
