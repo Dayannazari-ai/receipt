@@ -62,9 +62,10 @@ class _SignatureScreenState extends State<SignatureScreen> {
         .toImage((width * scale).ceil(), (height * scale).ceil());
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     if (!mounted) return;
+    InvoiceSignatureRepository.pendingWantsPaper = _wantsPaper;
     if (_wantsPaper == true) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-         content: Text('مشتری درخواست فاکتور دستی یا فیزیکی را دارد'),
+          content: Text('مشتری درخواست فاکتور دستی یا فیزیکی را دارد'),
           duration: Duration(seconds: 6)));
     }
     Navigator.of(context).pop<Uint8List>(data!.buffer.asUint8List());
@@ -122,7 +123,8 @@ class _SignatureScreenState extends State<SignatureScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 children: [
-                  const Text('بنده درخواست فاکتور دستی یا فیزیکی را دارم:', style: black),
+                  const Text('بنده درخواست فاکتور دستی یا فیزیکی:',
+                      style: black),
                   _paperOption('دارم', true),
                   _paperOption('ندارم', false),
                 ],
